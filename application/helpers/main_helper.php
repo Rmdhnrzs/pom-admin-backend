@@ -13,6 +13,14 @@ function rupiah($angka)
 {
 	return number_format($angka, 0, ",", ".");
 }
+
+function stok_validasi($stok)
+{
+	// tb_barang.stok menggunakan INT bertanda.
+	return (is_string($stok) || is_int($stok))
+		&& ctype_digit((string) $stok) && (int) $stok <= 2147483647;
+}
+
 function tampil_alert($type, $title, $text)
 {
 	$CI = &get_instance();

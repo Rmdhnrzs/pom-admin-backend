@@ -213,9 +213,15 @@ input[readonly] {
                   <option value="BOX">BOX</option>
                 </select>
               </div>
-              <div class="form-group">
-                <label>Kelipatan :</label>
-                <input type="number" name="kelipatan" class="form-control form-control-sm" value="1" min="1">
+              <div class="form-row">
+                <div class="form-group col-6">
+                  <label for="kelipatan_add">Kelipatan</label>
+                  <input type="number" name="kelipatan" id="kelipatan_add" class="form-control form-control-sm" value="1" min="1">
+                </div>
+                <div class="form-group col-6">
+                  <label for="stok_add">Stok</label>
+                  <input type="number" name="stok" id="stok_add" class="form-control form-control-sm" value="0" min="0" max="2147483647" step="1" required>
+                </div>
               </div>
               
             </div>
@@ -311,6 +317,9 @@ input[readonly] {
                   <i class="fas fa-download"></i> Download Template
                 </a>
               </small>
+              <small class="form-text text-muted">
+                Kolom Stok (P) opsional. Kosongkan untuk mempertahankan stok lama atau isi 0 untuk mengosongkan stok.
+              </small>
             </div>
           </div>
 
@@ -379,6 +388,7 @@ input[readonly] {
                     <th>Size</th>
                     <th>Satuan</th>
                     <th>Kelipatan</th>
+                    <th>Stok</th>
                     <th>Retail</th>
                     <th>Grosir</th>
                     <th>Grosir_10</th>
@@ -485,10 +495,17 @@ input[readonly] {
                   <option value="BOX">BOX</option>
                 </select>
               </div>
-            </div>
-            <div class="form-group">
-              <label>Kelipatan :</label>
-              <input type="number" name="kelipatan" id="kelipatan" class="form-control form-control-sm">
+              <div class="form-row">
+                <div class="form-group col-6">
+                  <label for="kelipatan">Kelipatan</label>
+                  <input type="number" name="kelipatan" id="kelipatan" class="form-control form-control-sm" min="1">
+                </div>
+                <div class="form-group col-6">
+                  <label for="stok">Stok</label>
+                  <input type="number" name="stok" id="stok" class="form-control form-control-sm" min="0" max="2147483647" step="1" required>
+                  <input type="hidden" name="stok_awal" id="stok_awal">
+                </div>
+              </div>
             </div>
             <div class="col-md-4">
               <div class="form-group">

@@ -299,7 +299,7 @@ label {
       </div>
       <div>
         <h5 class="mb-0">Daftar Barang</h5>
-        <small>Manajemen data produk dan harga</small>
+        <small>Manajemen data produk, stok, dan harga</small>
       </div>
     </div>
     <!-- Kanan -->
@@ -356,6 +356,7 @@ label {
           <th>Size</th>
           <th>Satuan</th>
           <th>Kelipatan</th>
+          <th class="text-right">Stok</th>
           <th>Retail</th>
           <th>Grosir</th>
           <th>Grosir_10</th>
@@ -382,6 +383,7 @@ label {
           <td><?= $k->size ?></td>
           <td><?= $k->satuan ?></td>
           <td><?= $k->kelipatan ?></td>
+          <td class="text-right" data-order="<?= (int) $k->stok ?>"><?= number_format($k->stok, 0, ',', '.') ?></td>
           <td>Rp <?= number_format($k->retail) ?></td>
           <td>Rp <?= number_format($k->grosir) ?></td>
           <td>Rp <?= number_format($k->grosir_10) ?></td>
@@ -414,7 +416,7 @@ label {
 
 <script>
   function formatRupiah(angka) {
-    var number_string = angka.toString().replace(/[^,\d]/g, ""),
+    var number_string = String(angka ?? 0).replace(/[^,\d]/g, ""),
       split = number_string.split(","),
       sisa = split[0].length % 3,
       rupiah = split[0].substr(0, sisa),
@@ -429,13 +431,17 @@ label {
     return "Rp " + rupiah;
   }
 
+  let detailRequest;
   function getdetail(id) {
-    $.ajax({
+    if (detailRequest) detailRequest.abort();
+    const simpan = $('#exampleModalCenter button[type="submit"]').prop('disabled', true);
+    $('#id_barang, #stok, #stok_awal').val('');
+    detailRequest = $.ajax({
       url: '<?= base_url('Barang/getdata') ?>',
       type: 'GET',
       data: { id_barang: id },
       success: function(response) {
-        if (response) {
+        if (response && response.id_barang && response.stok != null) {
           $('#id_barang').val(response.id_barang);
           $('#perusahaan').val(response.perusahaan.toUpperCase());
           $('#kode').val(response.kode);
@@ -443,6 +449,7 @@ label {
           $('#barang').val(response.nama);
           $('#satuan_input').val(response.satuan);
           $('#kelipatan').val(response.kelipatan);
+          $('#stok, #stok_awal').val(response.stok);
           $('#size_edit').val(response.size);
           $('#kategori').val(response.kategori);
           $('#retail').val(formatRupiah(response.retail));
@@ -459,10 +466,13 @@ label {
             $("#retail,#grosir,#grosir_10,#het_jawa,#indo_barat,#sp").prop("readonly", false);
             $("#barang_x").prop("readonly", true);
           }
+          simpan.prop('disabled', false);
+        } else {
+          Swal.fire('Gagal', 'Data barang tidak ditemukan.', 'error');
         }
       },
-      error: function(error) {
-        console.log(error.responseText);
+      error: function(xhr, status) {
+        if (status !== 'abort') Swal.fire('Gagal', 'Data barang tidak dapat dimuat.', 'error');
       }
     });
   }
@@ -494,13 +504,14 @@ label {
       var size        = $(cells[5]).text().trim();
       var satuan      = $(cells[6]).text().trim();
       var kelipatan   = $(cells[7]).text().trim();
-      var retail      = $(cells[8]).text().trim();
-      var grosir      = $(cells[9]).text().trim();
-      var grosir10    = $(cells[10]).text().trim();
-      var hetJawa     = $(cells[11]).text().trim();
-      var indoBarat   = $(cells[12]).text().trim();
-      var sp          = $(cells[13]).text().trim();
-      var brgX        = $(cells[14]).text().trim();
+      var stok        = $(cells[8]).text().trim();
+      var retail      = $(cells[9]).text().trim();
+      var grosir      = $(cells[10]).text().trim();
+      var grosir10    = $(cells[11]).text().trim();
+      var hetJawa     = $(cells[12]).text().trim();
+      var indoBarat   = $(cells[13]).text().trim();
+      var sp          = $(cells[14]).text().trim();
+      var brgX        = $(cells[15]).text().trim();
 
       var isBrgX = $(cells[2]).find('.badge-danger').length > 0;
       var badgeHtml = isBrgX ? ' <span style="background:#dc3545;color:#fff;padding:1px 5px;border-radius:4px;font-size:9px;">X</span>' : '';
@@ -514,6 +525,7 @@ label {
         '<td style="text-align:center;">' + size + '</td>' +
         '<td style="text-align:center;">' + satuan + '</td>' +
         '<td style="text-align:center;">' + kelipatan + '</td>' +
+        '<td style="text-align:right;">' + stok + '</td>' +
         '<td style="text-align:right;">' + retail + '</td>' +
         '<td style="text-align:right;">' + grosir + '</td>' +
         '<td style="text-align:right;">' + grosir10 + '</td>' +
@@ -606,7 +618,7 @@ label {
 
   <div class="print-header">
     <div class="logo-line">DATA BARANG POM</div>
-    <div class="sub-line">Manajemen Data Produk dan Harga</div>
+    <div class="sub-line">Manajemen Data Produk, Stok, dan Harga</div>
     <div class="date-line">Dicetak pada: ` + tgl + `</div>
   </div>
 
@@ -621,6 +633,7 @@ label {
         <th style="text-align:center;">Size</th>
         <th style="text-align:center;">Satuan</th>
         <th style="text-align:center;">Kelipatan</th>
+        <th style="text-align:right;">Stok</th>
         <th style="text-align:right;">Retail</th>
         <th style="text-align:right;">Grosir</th>
         <th style="text-align:right;">Grosir 10</th>
@@ -881,6 +894,12 @@ label {
               rowClass = 'table-secondary';
             }
 
+            const stok = item.excel.stok ?? item.db?.stok ?? 0;
+            let stokLabel = stok === false ? 'Tidak valid' : stok.toLocaleString('id-ID');
+            if (item.changes.includes('stok')) {
+              stokLabel = item.db.stok.toLocaleString('id-ID') + ' → ' + stokLabel;
+            }
+
             html += `
               <tr class="${rowClass}">
                 <td>${badge}</td>
@@ -891,6 +910,7 @@ label {
                 <td>${item.excel.size || '-'}</td>
                 <td>${item.excel.satuan || '-'}</td>
                 <td>${item.excel.kelipatan || 0}</td>
+                <td class="text-right text-nowrap">${stokLabel}</td>
                 <td>${formatRupiah(item.excel.retail || 0)}</td>
                 <td>${formatRupiah(item.excel.grosir || 0)}</td>
                 <td>${formatRupiah(item.excel.grosir_10 || 0)}</td>
@@ -903,7 +923,7 @@ label {
           });
 
           if (html === '') {
-            html = '<tr><td colspan="15" class="text-center text-muted">Tidak ada data baru atau perubahan</td></tr>';
+            html = '<tr><td colspan="16" class="text-center text-muted">Tidak ada data baru atau perubahan</td></tr>';
           }
 
           let total     = summary.total || 0;

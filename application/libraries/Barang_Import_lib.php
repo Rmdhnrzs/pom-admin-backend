@@ -45,7 +45,7 @@ class Barang_Import_lib
                         'errors'  => ['Duplikat dalam file'],
                         'changes' => [],
                         'excel'   => $row,
-                        'db'      => null,
+                        'db'      => $db[$kode] ?? null,
                     ];
                     continue;
                 }
@@ -79,7 +79,7 @@ class Barang_Import_lib
                         'errors'  => $errors,
                         'changes' => [],
                         'excel'   => $row,
-                        'db'      => null,
+                        'db'      => $db[$kode] ?? null,
                     ];
                 }
             }
@@ -134,6 +134,10 @@ class Barang_Import_lib
                 $data = $this->prepareData($row, $id_perusahaan, $id_user);
 
                 if (isset($db[$kode])) {
+                    if ($row['stok'] !== null && $row['stok'] !== $db[$kode]['stok']) {
+                        $data['stok'] = $row['stok'];
+                        $data['updated_stok_at'] = date('Y-m-d H:i:s');
+                    }
                     if (!empty($db[$kode]['deleted_at'])) {
                         $data['deleted_at'] = null;
 
@@ -151,6 +155,8 @@ class Barang_Import_lib
                     }
                 } else {
                     $data['deleted_at'] = null;
+                    $data['stok'] = $row['stok'] ?? 0;
+                    $data['updated_stok_at'] = date('Y-m-d H:i:s');
                     $insert[] = $data;
                 }
             }
@@ -219,6 +225,8 @@ class Barang_Import_lib
 
         $header = $sheet[$headerRowIndex];
         $this->validateHeader($header);
+        // Kolom P opsional agar template lama tidak mengubah stok yang sudah ada.
+        $hasStok = $this->normalize($header[15] ?? '') === 'STOK';
 
         $result      = [];
         $kodeCounter = [];
@@ -234,6 +242,7 @@ class Barang_Import_lib
 
             $kode = $this->normalize($row[1]);
             $kode = trim(preg_replace('/\s+BARANG\s*X\s*$/i', '', $kode));
+            $stok = $hasStok ? trim((string) ($row[15] ?? '')) : '';
 
             $item = [
                 'row_number'     => $i + 1,
@@ -243,6 +252,7 @@ class Barang_Import_lib
                 'size'           => trim((string) ($row[4] ?? '')),
                 'satuan'         => trim((string) ($row[5] ?? '')),
                 'kelipatan'      => (int) ($row[6] ?? 0),
+                'stok'           => $stok === '' ? null : (stok_validasi($stok) ? (int) $stok : false),
                 'kategori_label' => $this->normalizeKategori($row[7] ?? ''),
 
                 'retail'         => $this->parseHarga($row[8]  ?? 0),
@@ -418,6 +428,10 @@ class Barang_Import_lib
             $errors[] = 'Kelipatan harus antara 1 - 1000';
         }
 
+        if ($row['stok'] === false) {
+            $errors[] = 'Stok harus berupa bilangan bulat dari 0 sampai 2.147.483.647';
+        }
+
         $kategoriLabel = strtoupper(trim((string) ($row['kategori_label'] ?? '')));
 
         if ($kategoriLabel === '') {
@@ -531,6 +545,7 @@ class Barang_Import_lib
                 'size'           => $r->size,
                 'satuan'         => $r->satuan,
                 'kelipatan'      => $r->kelipatan ?? 1,
+                'stok'           => (int) $r->stok,
                 'kategori'       => $r->kategori,
                 'kategori_label' => $kategoriLabel,
                 'retail'         => $r->retail,
@@ -572,6 +587,10 @@ class Barang_Import_lib
 
         if ((int) ($excelRow['kelipatan'] ?? 0) !== (int) ($dbRow['kelipatan'] ?? 0)) {
             $changed[] = 'kelipatan';
+        }
+
+        if (is_int($excelRow['stok']) && $excelRow['stok'] !== $dbRow['stok']) {
+            $changed[] = 'stok';
         }
 
         foreach ($this->priceFields as $field) {
@@ -653,6 +672,10 @@ class Barang_Import_lib
             if ($newValue !== $oldValue) {
                 return true;
             }
+        }
+
+        if (isset($data['stok']) && $data['stok'] !== $dbRow['stok']) {
+            return true;
         }
 
         if ((int) ($data['kelipatan'] ?? 0) !== (int) ($dbRow['kelipatan'] ?? 0)) {

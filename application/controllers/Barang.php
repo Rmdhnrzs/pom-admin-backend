@@ -26,8 +26,8 @@ class Barang extends CI_Controller
 
 	public function getdata()
 	{
-		$tes = $this->input->GET('id_barang');
-		$artikel = $this->db->query("SELECT tb_barang.*, tb_perusahaan.nama as perusahaan FROM tb_barang join tb_perusahaan on tb_perusahaan.id = tb_barang.id_perusahaan WHERE tb_barang.id = '$tes'")->row();
+		$id_barang = $this->input->get('id_barang');
+		$artikel = $this->db->query("SELECT tb_barang.*, tb_perusahaan.nama as perusahaan FROM tb_barang join tb_perusahaan on tb_perusahaan.id = tb_barang.id_perusahaan WHERE tb_barang.id = ?", [$id_barang])->row();
 		header('Content-Type: application/json');
 
 		if ($artikel) {
@@ -36,6 +36,7 @@ class Barang extends CI_Controller
 				'kode'          => $artikel->kode_artikel,
 				'nama'          => $artikel->nama_artikel,
 				'satuan'        => $artikel->satuan,
+				'stok'          => (int) $artikel->stok,
 				'kelipatan'     => $artikel->kelipatan,
 				'kelipatan_info'=> kelipatan_pesan((int)$artikel->kelipatan),
 				'size'          => $artikel->size,
@@ -54,6 +55,19 @@ class Barang extends CI_Controller
 		} else {
 			echo json_encode(array());
 		}
+	}
+
+	private function stokInput(string $field = 'stok'): ?int
+	{
+		$stok = $this->input->post($field);
+		if ($stok === null) {
+			return null;
+		}
+		if (!stok_validasi($stok)) {
+			tampil_alert('error', 'GAGAL', 'Stok harus berupa bilangan bulat dari 0 sampai 2.147.483.647.');
+			redirect(base_url('Barang'));
+		}
+		return (int) $stok;
 	}
 
 	public function simpan()
@@ -84,6 +98,8 @@ class Barang extends CI_Controller
 		}
 
 		$data['kelipatan'] = $kelipatan;
+		$data['stok'] = $this->stokInput() ?? 0;
+		$data['updated_stok_at'] = date('Y-m-d H:i:s');
 
 		$this->db->insert('tb_barang', $data);
 		tampil_alert('success', 'BERHASIL', 'Data Barang berhasil di tambah');
@@ -118,7 +134,24 @@ class Barang extends CI_Controller
 		$data['updated_at'] = date('Y-m-d');
 		$data['id_user']    = $id_user;
 
-		$this->db->update('tb_barang', $data, array('id' => $id_barang));
+		// Edit harga atau deskripsi tidak boleh menimpa pembaruan stok dari Gudang.
+		$stok = $this->stokInput();
+		$stok_awal = $this->stokInput('stok_awal');
+		$where = ['id' => $id_barang];
+		if ($stok !== null && $stok !== $stok_awal) {
+			if ($stok_awal !== null) {
+				$where['stok'] = $stok_awal;
+			}
+			$data['stok'] = $stok;
+			$data['updated_stok_at'] = date('Y-m-d H:i:s');
+		}
+
+		$this->db->update('tb_barang', $data, $where);
+		if (isset($where['stok']) && $this->db->affected_rows() === 0) {
+			tampil_alert('error', 'GAGAL', 'Stok barang sudah berubah. Buka kembali form edit dan coba lagi.');
+			redirect(base_url('Barang'));
+			return;
+		}
 		tampil_alert('success', 'DI UPDATE', 'Data Barang berhasil di update');
 		redirect(base_url('Barang'));
 	}
@@ -249,7 +282,7 @@ class Barang extends CI_Controller
 		$Border = \PhpOffice\PhpSpreadsheet\Style\Border::class;
 		$Coord  = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::class;
 
-		$last_col = 'O';
+		$last_col = 'P';
 
 		$sheet->mergeCells("A1:{$last_col}1");
 		$sheet->setCellValue('A1', 'DATA BARANG POM');
@@ -283,7 +316,7 @@ class Barang extends CI_Controller
 		$sheet->getStyle('A4')->getFill()->getStartColor()->setRGB('EEF4FF');
 		$sheet->getRowDimension(4)->setRowHeight(6);
 
-		$headers = ['No','Kode','Barang','Keterangan','Size','Satuan','Kelipatan','Kategori','Retail','Grosir','Grosir_10','HET_Jawa','Indo_Barat','SP','Brg X'];
+		$headers = ['No','Kode','Barang','Keterangan','Size','Satuan','Kelipatan','Kategori','Retail','Grosir','Grosir_10','HET_Jawa','Indo_Barat','SP','Brg X','Stok'];
 		foreach ($headers as $i => $h) {
 			$col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
 			$sheet->setCellValue($col . '5', $h);
@@ -325,6 +358,7 @@ class Barang extends CI_Controller
 				(float) $k->indo_barat,
 				(float) $k->special_price,
 				(float) $k->barang_x,
+				(int) $k->stok,
 			];
 
 			foreach ($rowData as $i => $val) {
@@ -338,7 +372,7 @@ class Barang extends CI_Controller
 				'borders' => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'DEE2E6']]],
 			]);
 
-			foreach (['I','J','K','L','M','N','O'] as $col) {
+			foreach (['I','J','K','L','M','N','O','P'] as $col) {
 				$sheet->getStyle($col . $row)->getNumberFormat()->setFormatCode('#,##0');
 				$sheet->getStyle($col . $row)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
 			}
@@ -351,7 +385,7 @@ class Barang extends CI_Controller
 			$row++;
 		}
 
-		$widths = [5, 12, 25, 20, 7, 8, 10, 12, 14, 14, 14, 14, 14, 14, 14];
+		$widths = [5, 12, 25, 20, 7, 8, 10, 12, 14, 14, 14, 14, 14, 14, 14, 15];
 		foreach ($widths as $i => $w) {
 			$col = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
 			$sheet->getColumnDimension($col)->setWidth($w);
