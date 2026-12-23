@@ -175,7 +175,7 @@
                   class="btn btn-warning btn-sm btn-action"
                   data-toggle="modal"
                   data-target="#exampleModalCenter"
-                  onclick="getdetail('<?= $k->id ?>')">
+                  data-id="<?= $k->id ?>">
                   <i class="fas fa-edit"></i>
                 </button>
 
@@ -183,7 +183,7 @@
                   class="btn btn-info btn-sm btn-action"
                   data-toggle="modal"
                   data-target="#modal_reset"
-                  onclick="getreset('<?= $k->id ?>')">
+                  data-id="<?= $k->id ?>">
                   <i class="fas fa-key"></i>
                 </button>
 
@@ -200,10 +200,6 @@
     </table>
   </div>
 </div>
-<!-- tambah barang -->
-<!-- Button trigger modal -->
-
-
 <!-- Modal -->
 <div class="modal fade" id="modal_tambah" tabindex="-1" role="dialog" aria-labelledby="exampleModalCenterTitle" aria-hidden="true" data-backdrop="static">
   <form action="<?= base_url('User/simpan') ?>" method="POST">
@@ -223,7 +219,8 @@
           </div>
           <div class="form-group">
             <label for="">Username :</label>
-            <input type="text" name="username" id="username_add" class="form-control form-control-sm" required>
+            <input type="text" name="username" id="username_add" class="form-control form-control-sm" maxlength="50" required>
+            <div class="invalid-feedback"></div>
             <small class="text-danger">( Untuk admin Harus sama dg pengguna di easy accounting )</small>
           </div>
           <div class="form-group">
@@ -269,7 +266,8 @@
           </div>
           <div class="form-group">
             <label for="">Username :</label>
-            <input type="text" name="username" id="username" class="form-control form-control-sm" required>
+            <input type="text" name="username" id="username" class="form-control form-control-sm" maxlength="50" required>
+            <div class="invalid-feedback"></div>
             <small class="text-danger">( Untuk admin Harus sama dg pengguna di easy accounting )</small>
           </div>
           <div class="form-group">
@@ -324,51 +322,100 @@
   </form>
 </div>
 <script>
-  function getreset(id) {
-    // Menggunakan Ajax untuk mengambil data artikel dari server
-    $.ajax({
-      url: '<?= base_url('User/getdata') ?>',
-      type: 'GET',
-      data: {
-        id_user: id
-      },
-      success: function(response) {
-        // Mengisi form dengan data artikel
-        if (response) {
-          $('#id_user_r').val(response.id);
-          $('#NamaLengkap_r').val(response.nama);
-          $('#username_r').val(response.username);
+  document.addEventListener('DOMContentLoaded', function() {
+    $('#exampleModalCenter, #modal_reset').on('show.bs.modal', function(event) {
+      const form = this.querySelector('form');
+      const id = $(event.relatedTarget).data('id');
+      const fields = $(form).find('input, select, button[type="submit"]');
+      form.reset();
+      fields.prop('disabled', true);
 
-        }
-      },
-      error: function(xhr, status, error) {
-        console.log(error);
-      }
+      const request = $.getJSON('<?= base_url('User/getdata') ?>', { id_user: id })
+        .done(function(user) {
+          form.elements.id_user.value = user.id;
+          form.elements.username.value = user.username;
+          if (form.elements.role) {
+            form.elements.nama_update.value = user.nama;
+            form.elements.role.value = user.id_role;
+          } else {
+            $('#NamaLengkap_r').val(user.nama);
+          }
+          fields.prop('disabled', false);
+        })
+        .fail(function(xhr, status) {
+          if (status !== 'abort') {
+            Swal.fire('Gagal memuat data user', 'Tutup form dan coba lagi.', 'error');
+          }
+        });
+      $(this).one('hide.bs.modal', function() {
+        request.abort();
+      });
     });
-  }
 
-  function getdetail(id) {
-    // Menggunakan Ajax untuk mengambil data artikel dari server
-    $.ajax({
-      url: '<?= base_url('User/getdata') ?>',
-      type: 'GET',
-      data: {
-        id_user: id
-      },
-      success: function(response) {
-        // Mengisi form dengan data artikel
-        if (response) {
-          $('#id_user_update').val(response.id);
-          $('#NamaLengkap').val(response.nama);
-          $('#username').val(response.username);
-          $('#role').val(response.id_role);
-        }
-      },
-      error: function(xhr, status, error) {
-        console.log(error);
+    function validasiUsername(input, idUser) {
+      const form = input.form;
+      const modal = $(form).closest('.modal');
+      const feedback = $(input).next('.invalid-feedback');
+      let request = null;
+      let simpan = false;
+
+      function resetValidasi() {
+        if (request) request.abort();
+        simpan = false;
+        input.setCustomValidity('');
+        $(input).removeClass('is-invalid');
+        feedback.text('');
       }
-    });
-  }
+
+      function tandaiInvalid(pesan) {
+        input.setCustomValidity(pesan);
+        $(input).addClass('is-invalid');
+        feedback.text(pesan);
+      }
+
+      function periksa() {
+        if (request || input.validity.customError || !modal.hasClass('show')) return;
+        const username = input.value.trim();
+        if (!username) {
+          tandaiInvalid('Username wajib diisi.');
+          return;
+        }
+
+        const data = { kode: username };
+        if (idUser) data.id_user = idUser.value;
+        request = $.post('<?= base_url('User/cek_username') ?>', data, null, 'json')
+          .done(function(response) {
+            if (response.exist) {
+              tandaiInvalid('Username sudah digunakan.');
+              Swal.fire('Username sudah ada', 'Silakan pilih username lain.', 'warning');
+            } else if (simpan && form.reportValidity()) {
+              form.submit();
+            }
+          })
+          .fail(function(xhr, status) {
+            if (status !== 'abort') {
+              Swal.fire('Gagal memeriksa username', 'Silakan coba lagi.', 'error');
+            }
+          })
+          .always(function() {
+            request = null;
+            simpan = false;
+          });
+      }
+
+      $(input).on('input', resetValidasi).on('blur', periksa);
+      modal.on('hide.bs.modal', resetValidasi);
+      $(form).on('submit', function(event) {
+        event.preventDefault();
+        // Klik Simpan juga memicu blur. Tunggu hasil pemeriksaan yang sedang berjalan.
+        simpan = true;
+        periksa();
+      });
+    }
+
+    validasiUsername(document.getElementById('username_add'));
+    validasiUsername(document.getElementById('username'), document.getElementById('id_user_update'));
+  });
 </script>
 
 <script>
@@ -390,37 +437,4 @@
       }
     })
   })
-</script>
-<script>
-  $(document).ready(function() {
-    // Fungsi untuk melakukan pemeriksaan kode barang saat pengguna mengetikkan
-    $("#username_add, #username").on("blur", function() {
-      var Username = $(this).val();
-
-      // Mengirimkan kode barang ke server untuk memeriksa keberadaannya di database
-      $.ajax({
-        url: "<?php echo base_url('User/cek_username'); ?>",
-        method: "POST",
-        data: {
-          kode: Username
-        },
-        dataType: "json",
-        success: function(response) {
-          if (response.exist) {
-            // Jika kode sudah ada di database, tampilkan pesan
-            Swal.fire(
-              'Username sudah ada',
-              'Harap cek kembali / gunakan username yang lain',
-              'info'
-            );
-            $('#username_add').css({
-              'border': '1px solid red'
-            });
-            $('#username_add').val('');
-            $('#username').val('');
-          }
-        }
-      });
-    });
-  });
 </script>
